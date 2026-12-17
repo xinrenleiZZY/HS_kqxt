@@ -1,5 +1,8 @@
 # 考勤管理系统 - Vue 3 + Vite 版本
 
+> **说明**：这是旧版 Vue + FastAPI 方案的设计文档，目前后台仍是半成品、未作为线上部署入口。  
+> 当前已合并、可直接部署的 Streamlit 版本见 [README.md](README.md) 和 [unified/README.md](unified/README.md)。本文档中的部署说明仅作历史参考。
+
 ## 项目架构
 
 本项目采用前后端分离架构：

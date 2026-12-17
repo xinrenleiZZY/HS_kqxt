@@ -74,9 +74,6 @@ def verify_credentials(username, password):
 
 def login_page():
     """显示登录页面并处理登录逻辑"""
-    # 保存到session_state
-    st.session_state["logged_in"] = True
-    st.rerun()
     # 自定义登录页面样式，确保响应式显示
     st.markdown("""
     <style>

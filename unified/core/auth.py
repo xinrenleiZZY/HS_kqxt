@@ -4,8 +4,9 @@
 - ``APP_USERNAME``：登录用户名，默认 ``admin``
 - ``APP_PASSWORD``：明文密码；或 ``APP_PASSWORD_HASH``：pbkdf2_sha256 哈希
 
-未配置密码时使用本地演示账号 ``admin / admin123``，登录页会给出警告。
-生产环境务必在部署平台配置 APP_USERNAME 与 APP_PASSWORD（或 APP_PASSWORD_HASH）。
+默认不允许使用演示密码：未配置密码时会拒绝登录并提示配置方法。
+仅本地试用时，可以设置 ``ALLOW_DEFAULT_LOGIN=1`` 临时启用演示账号
+``admin / admin123``。生产环境务必配置正式密码。
 """
 from __future__ import annotations
 
@@ -22,12 +23,17 @@ DEFAULT_PASSWORD = "admin123"
 PBKDF2_ITERATIONS = 200_000
 
 
+class AuthConfigError(RuntimeError):
+    """读取登录配置失败。"""
+
+
 @dataclass(frozen=True)
 class AuthConfig:
     username: str
     password_hash: Optional[str]
     password_plain: Optional[str]
     using_default: bool
+    error: Optional[str] = None
 
 
 def hash_password(password: str, salt: Optional[bytes] = None) -> str:
@@ -56,6 +62,14 @@ def verify_password(password: str, encoded: str) -> bool:
         return False
 
 
+def _is_missing_secret_error(exc: Exception) -> bool:
+    """只把「没有 secrets 来源」当作未配置；其他 secrets 错误向上抛。"""
+    return (
+        exc.__class__.__name__ == "StreamlitSecretNotFoundError"
+        or isinstance(exc, FileNotFoundError)
+    )
+
+
 def _read_secret(name: str) -> Optional[str]:
     """兼容顶层 secrets、[auth] 分节，以及没有 secrets.toml 的本地环境。"""
     try:
@@ -68,8 +82,10 @@ def _read_secret(name: str) -> Optional[str]:
             section = None
         if section and name in section:
             return str(section[name])
-    except Exception:
-        return None
+    except Exception as exc:
+        if _is_missing_secret_error(exc):
+            return None
+        raise AuthConfigError(f"读取 Streamlit secrets 失败：{exc}") from exc
     return None
 
 
@@ -81,22 +97,47 @@ def _setting(name: str) -> Optional[str]:
 
 
 def get_auth_config() -> AuthConfig:
-    username = _setting("APP_USERNAME") or DEFAULT_USERNAME
-    password_hash = _setting("APP_PASSWORD_HASH")
-    password_plain = _setting("APP_PASSWORD")
-    using_default = not password_hash and not password_plain
-    if using_default:
-        password_plain = DEFAULT_PASSWORD
+    try:
+        username = (_setting("APP_USERNAME") or DEFAULT_USERNAME).strip() or DEFAULT_USERNAME
+        password_hash = _setting("APP_PASSWORD_HASH")
+        password_plain = _setting("APP_PASSWORD")
+        allow_default = (_setting("ALLOW_DEFAULT_LOGIN") or "").strip().lower() in {
+            "1",
+            "true",
+            "yes",
+            "on",
+        }
+    except AuthConfigError as exc:
+        return AuthConfig(DEFAULT_USERNAME, None, None, False, str(exc))
+
+    error: Optional[str] = None
+    using_default = False
+    if password_hash:
+        if not password_hash.startswith("pbkdf2_sha256$"):
+            error = "APP_PASSWORD_HASH 格式无效，应为 pbkdf2_sha256$迭代次数$盐$哈希。"
+    elif not password_plain:
+        if allow_default:
+            password_plain = DEFAULT_PASSWORD
+            using_default = True
+        else:
+            error = (
+                "未配置登录密码。请在部署平台设置 APP_PASSWORD 或 APP_PASSWORD_HASH；"
+                "仅本地试用可设置 ALLOW_DEFAULT_LOGIN=1 使用演示账号 admin/admin123。"
+            )
+
     return AuthConfig(
         username=username,
         password_hash=password_hash,
         password_plain=password_plain,
         using_default=using_default,
+        error=error,
     )
 
 
 def authenticate(username: str, password: str) -> bool:
     config = get_auth_config()
+    if config.error:
+        return False
     if not hmac.compare_digest(
         username.encode("utf-8"), config.username.encode("utf-8")
     ):
@@ -110,11 +151,14 @@ def authenticate(username: str, password: str) -> bool:
 
 def _render_login_form(config: AuthConfig) -> None:
     st.markdown("## 考勤数据系统")
+    if config.error:
+        st.error(config.error)
+        return
+
     st.caption("请先登录，再使用数据预处理和考勤统计功能。")
     if config.using_default:
         st.warning(
-            "未配置 APP_PASSWORD / APP_PASSWORD_HASH，当前使用演示密码 admin123。"
-            "部署到公网前，请设置环境变量 APP_USERNAME 和 APP_PASSWORD（或 APP_PASSWORD_HASH）。"
+            "当前使用本地演示账号（ALLOW_DEFAULT_LOGIN 已开启），请勿用于公网部署。"
         )
 
     _, form_col, _ = st.columns([1, 1.4, 1])
@@ -131,16 +175,17 @@ def _render_login_form(config: AuthConfig) -> None:
                 st.rerun()
             else:
                 st.error("用户名或密码错误")
-        if config.using_default:
-            with st.expander("默认登录信息（仅本地演示）"):
-                st.write(f"用户名：{config.username}")
-                st.write("密码：admin123")
 
 
 def require_login() -> None:
     """页面入口调用：未登录时展示登录表单并停止执行；登录后在侧边栏显示账号。"""
     if not st.session_state.get("authenticated"):
-        _render_login_form(get_auth_config())
+        config = get_auth_config()
+        if config.error:
+            st.markdown("## 考勤数据系统")
+            st.error(config.error)
+            st.stop()
+        _render_login_form(config)
         st.stop()
 
     with st.sidebar:

@@ -67,7 +67,8 @@ with st.expander("部署与账号说明"):
     st.markdown(
         """
 - 登录账号通过环境变量或 Streamlit secrets 的 `APP_USERNAME`、`APP_PASSWORD`
-  （或 `APP_PASSWORD_HASH`）配置；未配置时使用本地演示账号 `admin / admin123`。
+  （或 `APP_PASSWORD_HASH`）配置；未配置密码时会拒绝登录。仅本地试用可设置
+  `ALLOW_DEFAULT_LOGIN=1` 使用演示账号 `admin / admin123`。
 - 核心流程不依赖数据库；如后续需要员工管理、历史记录等功能，建议接入外部
   PostgreSQL（如 Neon、Supabase、阿里云 RDS），不要依赖临时磁盘上的 SQLite。
 - 部署方式与 Vercel 方案对比见 `unified/README.md` 和根目录 `README.md`。

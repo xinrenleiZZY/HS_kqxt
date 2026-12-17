@@ -156,11 +156,15 @@ if __name__ == "__main__":
         # 第三个参数作为占位，保持命令行参数格式兼容
         dummy_param = sys.argv[3]
         output_file_path = sys.argv[4] if len(sys.argv) > 4 else None
-        process_excel(
+        result = process_excel(
             input_file_path,
             schedule_file_path,
             output_file=output_file_path,
             month_column=dummy_param  # 传递占位参数，实际已不使用
         )
+        if not result:
+            # 失败时返回非 0 退出码，避免上层把部分写入的文件误判为成功。
+            sys.exit(1)
     else:
         print("用法: python 0.py <输入文件> <员工信息文件> <占位参数> [输出文件]")
+        sys.exit(2)

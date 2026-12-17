@@ -2,11 +2,6 @@ import sqlite3
 import os
 from hashlib import sha256
 import streamlit as st
-# 添加json模块导入
-import json
-from datetime import datetime, timedelta
-# 在登录验证成功后添加Cookie存储
-import extra_streamlit_components as stx
 
 # 数据库文件路径
 DB_PATH = os.path.join("data", "attendance.db")
@@ -136,24 +131,10 @@ def login_page():
                         st.session_state["user_id"] = user[0]
                         st.session_state["username"] = user[1]
                         st.session_state["role"] = user[2]
-                         # 添加Cookie存储（有效期1天）
-                        cookie_manager = stx.CookieManager()
-                        cookie_manager.set("user_login", json.dumps({
-                            "username": user[1],
-                            "role": user[2]
-                        }), key="login_cookie", expires_at=datetime.now() + timedelta(days=1))
                         st.success(f"登录成功，欢迎回来 {user[1]}!")
                         st.rerun()  # 重新加载页面
                     else:
                         st.error("用户名或密码错误")
-        
-        # 显示默认登录信息提示
-        with st.expander("默认登录信息", expanded=False):
-            st.info("""
-            用户名: admin  
-            密码: admin123  
-            建议登录后修改密码
-            """)
         
         st.markdown('</div>', unsafe_allow_html=True)
 

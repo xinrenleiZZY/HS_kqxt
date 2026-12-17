@@ -121,6 +121,10 @@ if __name__ == "__main__":
     if len(sys.argv) == 3:
         input_file = sys.argv[1]
         output_file = sys.argv[2] if len(sys.argv) > 2 else None
-        replace_excel_content(input_file, output_file)
+        result = replace_excel_content(input_file, output_file)
+        if not result:
+            # 失败时返回非 0 退出码，避免上层把部分写入的文件误判为成功。
+            sys.exit(1)
     else:
         print("用法: python 1.py <输入文件> [输出文件]")
+        sys.exit(2)

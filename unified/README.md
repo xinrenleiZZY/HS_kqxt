@@ -40,7 +40,7 @@ python unified/tools/smoke_test.py "月报.xlsx路径" "员工信息.xlsx路径"
 
 ## 账号配置
 
-默认演示账号：`admin / admin123`（登录页会提示，公网部署前务必改掉）。
+默认**不允许**使用演示密码：没有配置 `APP_PASSWORD` 或 `APP_PASSWORD_HASH` 时，登录页会直接提示配置方法并拒绝登录，避免部署时漏配环境变量导致任何人都能用已知密码进入。Streamlit secrets 文件格式错误时也会显示配置错误，而不会回退到默认密码。
 
 支持两种配置方式：
 
@@ -62,15 +62,20 @@ python -c "import sys; sys.path.insert(0, 'unified'); from core.auth import hash
 
 把输出填到 `APP_PASSWORD_HASH`，同时不要再设置 `APP_PASSWORD`。密码哈希使用 PBKDF2-SHA256（20 万次迭代）。
 
+仅本地试用时，可以设置 `ALLOW_DEFAULT_LOGIN=1` 临时启用演示账号 `admin / admin123`；公网部署不要设置它。
+
 本地开发可以在仓库根目录建 `.streamlit/secrets.toml`（已在 `.gitignore` 中忽略）。修改账号配置后需要重启应用。
 
 ## 处理与存储
 
 - 上传限制：目前只接受 `.xlsx`。上传的月报、员工信息、原始数据都重新写入任务目录，不使用用户提供的文件名拼路径。
-- 任务隔离：每次预处理/考勤统计生成一个 `unified/work/<32位任务ID>/` 目录；考勤统计会把脚本复制到该目录的 `modules/` 下执行。
-- 结果保留：默认 24 小时，可用环境变量 `UNIFIED_JOB_TTL_HOURS` 调整；可用 `UNIFIED_WORK_DIR` 指定任务根目录。
+- 任务隔离：每次预处理/考勤统计生成一个 `unified/work/<32位任务ID>/` 目录；考勤统计会把脚本复制到该目录的 `modules/` 下执行。不同用户的任务相互独立。
+- 结果保留：默认 24 小时，可用环境变量 `UNIFIED_JOB_TTL_HOURS` 调整；可用 `UNIFIED_WORK_DIR` 指定任务根目录。清理只处理 32 位任务 ID 目录，并跳过正在运行的任务。
+- 脚本超时：每个处理脚本默认 600 秒超时，可用 `UNIFIED_SCRIPT_TIMEOUT_SECONDS` 调整；超时后该任务失败并清理目录。
+- 预处理成功判定：只有两步脚本都以退出码 0 完成且生成结果文件才会显示成功；脚本内部异常会返回非 0 退出码。
 - **不需要数据库**：核心流程只做 Excel 文件转换，结果通过页面直接下载；用户/任务状态放在 Streamlit session 中。旧版 SQLite 里的仪表盘、员工、规则数据没有迁移进来。
-- 旧版 `modules/auth.py` 的「自动登录绕过」已删除；旧入口 `app.py` 在切换前也会走真实登录表单。
+- 旧版 `modules/auth.py` 的「自动登录绕过」已删除；旧入口 `app.py` 在切换前也会走真实登录表单。旧版仍有默认 `admin/admin123` 和旧密码哈希机制，建议新系统验证后停用旧应用。
+- `requirements.txt` 中的 fastapi / uvicorn / extra_streamlit_components 是旧版遗留依赖，统一版运行只需要 streamlit、pandas、openpyxl。
 
 ## 部署方案
 
@@ -107,9 +112,11 @@ services:
 
 ### 方案 B：Streamlit Community Cloud
 
-1. 新建应用，Main file path 填 `unified/app.py`。
-2. 在 Streamlit Cloud 的 Secrets 中配置 `APP_USERNAME` / `APP_PASSWORD`。
-3. 社区版应用只能使用 `*.streamlit.app` 地址，不能直接绑定自定义域名。
+1. 新建应用，选择分支（例如 `unified`），Main file path 填 `unified/app.py`。
+2. 在 **Advanced settings** 里把 Python 版本选为 **3.11**（`requirements.txt` 里的 `streamlit==1.28.2` 早于官方 3.12 支持；Render 已固定 3.11.9）。
+3. 在 Streamlit Cloud 的 Secrets 中配置 `APP_USERNAME` / `APP_PASSWORD`；未配置密码时登录页会拒绝登录。
+4. 社区版应用只能使用 `*.streamlit.app` 地址，不能直接绑定自定义域名。
+5. 旧 `hskqxt` 应用继续使用 `master` 分支；推送到 `unified` 分支不会触发它重新部署。新应用部署成功后，确认无误再停用旧应用。
 
 ### 方案 C：Vercel 相关方案（说明）
 

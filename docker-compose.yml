@@ -1,0 +1,32 @@
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    environment:
+      APP_USERNAME: ${APP_USERNAME:-admin}
+      APP_PASSWORD: ${APP_PASSWORD:-}
+      APP_PASSWORD_HASH: ${APP_PASSWORD_HASH:-}
+      ALLOW_DEFAULT_LOGIN: ${ALLOW_DEFAULT_LOGIN:-0}
+      UNIFIED_JOB_TTL_HOURS: ${UNIFIED_JOB_TTL_HOURS:-24}
+      UNIFIED_SCRIPT_TIMEOUT_SECONDS: ${UNIFIED_SCRIPT_TIMEOUT_SECONDS:-600}
+    expose:
+      - "8501"
+
+  caddy:
+    image: caddy:2.8
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN:?请在 .env 中设置 DOMAIN}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - app
+
+volumes:
+  caddy_data:
+  caddy_config:

@@ -75,11 +75,27 @@ python -c "import sys; sys.path.insert(0, 'unified'); from core.auth import hash
 - 预处理成功判定：只有两步脚本都以退出码 0 完成且生成结果文件才会显示成功；脚本内部异常会返回非 0 退出码。
 - **不需要数据库**：核心流程只做 Excel 文件转换，结果通过页面直接下载；用户/任务状态放在 Streamlit session 中。旧版 SQLite 里的仪表盘、员工、规则数据没有迁移进来。
 - 旧版 `modules/auth.py` 的「自动登录绕过」已删除；旧入口 `app.py` 在切换前也会走真实登录表单。旧版仍有默认 `admin/admin123` 和旧密码哈希机制，建议新系统验证后停用旧应用。
-- `requirements.txt` 中的 fastapi / uvicorn / extra_streamlit_components 是旧版遗留依赖，统一版运行只需要 streamlit、pandas、openpyxl。
+- 根目录 `requirements.txt` 已精简为 `streamlit`、`pandas`、`openpyxl`；FastAPI/Vue 旧版后台的依赖在 `api_requirements.txt` 中，不影响统一版。
 
 ## 部署方案
 
-### 方案 A：Render（推荐：能绑定自己的域名，不需要买服务器）
+### 方案 A：阿里云轻量应用服务器自托管（中国大陆稳定访问推荐）
+
+用仓库自带的 Docker 配置部署到阿里云香港或中国大陆的轻量应用服务器 / ECS，Caddy 自动申请 HTTPS 证书并反向代理，绑定自己的域名：
+
+```bash
+git clone -b unified https://github.com/xinrenleiZZY/HS_kqxt.git
+cd HS_kqxt
+cp .env.example .env    # 填 DOMAIN、APP_USERNAME、APP_PASSWORD
+sudo docker compose up -d --build
+```
+
+- 香港节点：无需 ICP 备案，中国大陆可访问。
+- 中国大陆节点：需要先完成 ICP 备案，国内访问最快。
+- 详细步骤、安全组端口、证书排错见 [`deploy/README.md`](../deploy/README.md)。
+- 需要一台服务器（2C2G 起步）；完全不想运维服务器时，仍可使用下面的 Render 或 Streamlit Cloud，但它们在境外，中国大陆访问不保证稳定。
+
+### 方案 B：Render（能绑定自己的域名，不需要买服务器，但位于境外）
 
 仓库根目录的 `render.yaml` 已改成合法的 Render Blueprint：
 
@@ -110,15 +126,15 @@ services:
 
 注意：Render 免费套餐没有持久磁盘，但统一版不依赖持久磁盘（下载结果在任务保留期内有效）；如果以后加数据库，请用外部 PostgreSQL（Neon、Supabase、阿里云 RDS），不要用 SQLite。Render 为境外区域，域名解析过去一般不需要 ICP 备案；如果以后改为中国大陆服务器则需要备案。
 
-### 方案 B：Streamlit Community Cloud
+### 方案 C：Streamlit Community Cloud（位于境外，仅建议临时测试）
 
 1. 新建应用，选择分支（例如 `unified`），Main file path 填 `unified/app.py`。
-2. 在 **Advanced settings** 里把 Python 版本选为 **3.11**（`requirements.txt` 里的 `streamlit==1.28.2` 早于官方 3.12 支持；Render 已固定 3.11.9）。
+2. 在 **Advanced settings** 里把 Python 版本选为 **3.11**。这一步很关键：Streamlit Cloud 新应用默认可能使用 Python 3.14，而 `requirements.txt` 里的 `streamlit==1.28.2` / `pandas==2.2.2` 没有 3.14 预编译包，会退回到源码编译；Pillow 10.4.0 在 3.14 上会因缺少 zlib 编译失败，表现为部署很慢或 “taking longer than normal”。Render 已固定 3.11.9，Dockerfile 也使用 Python 3.11。
 3. 在 Streamlit Cloud 的 Secrets 中配置 `APP_USERNAME` / `APP_PASSWORD`；未配置密码时登录页会拒绝登录。
 4. 社区版应用只能使用 `*.streamlit.app` 地址，不能直接绑定自定义域名。
 5. 旧 `hskqxt` 应用继续使用 `master` 分支；推送到 `unified` 分支不会触发它重新部署。新应用部署成功后，确认无误再停用旧应用。
 
-### 方案 C：Vercel 相关方案（说明）
+### 方案 D：Vercel 相关方案（说明）
 
 **Vercel 不能直接运行这个合并版**：Streamlit 是常驻 Python 进程 + WebSocket 应用，Vercel 的静态托管 / Serverless 函数不适合承载它。Vercel 路线属于另一种架构，可选：
 

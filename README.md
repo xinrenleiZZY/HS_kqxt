@@ -20,8 +20,9 @@ HS_kqxt/
 │  └─ pipeline/preprocess/       来自 HS_clexcel 的两个预处理脚本
 ├─ modules/                      考勤统计六步脚本（统一版运行时按任务复制）
 ├─ app.py                        旧版 Streamlit 入口（保留）
-├─ requirements.txt
-├─ render.yaml                   Render 部署配置（已修正为合法 YAML）
+├─ requirements.txt              已精简为 streamlit / pandas / openpyxl
+├─ Dockerfile + docker-compose.yml + deploy/   阿里云自托管部署（Caddy 自动 HTTPS）
+├─ render.yaml                   Render 部署配置
 └─ unified/README.md             使用、部署与 Vercel 方案详解
 ```
 
@@ -36,9 +37,10 @@ streamlit run unified/app.py
 
 ## 部署怎么选
 
-- **想绑自己的域名、又不想买服务器**：推荐 **Render**（支持自定义域名，免费套餐会休眠）。合并版是标准 Python/Streamlit 应用，可直接用仓库根目录的 [`render.yaml`](render.yaml) 或按 [unified/README.md](unified/README.md) 中的命令部署；域名在阿里云解析里按 Render 控制台给出的 DNS 记录配置即可。Render 是境外托管，一般不需要 ICP 备案。
-- **继续用 Streamlit Community Cloud**：入口改为 `unified/app.py`，账号放到 Streamlit secrets；但社区版不能绑定自定义域名。
-- **一定要用 Vercel**：Vercel 不能直接运行 Streamlit。Vercel 路线需要把前端改为 Vue（[`frontend-vue/`](frontend-vue/) 已有半成品）、后端把 `api_server.py` 的 FastAPI 补齐并改成 Serverless 函数，同时接入外部数据库（Neon / Supabase / 阿里云 RDS）和对象存储（Vercel Blob / 阿里云 OSS），Excel 处理也要改造成无状态调用。这是另一条改造路线，当前合并版不依赖它。具体方案对比见 [unified/README.md](unified/README.md)。
+- **要中国大陆稳定访问 + 用自己的域名（推荐）**：部署到自己的阿里云轻量应用服务器 / ECS，使用仓库里的 [`Dockerfile`](Dockerfile)、[`docker-compose.yml`](docker-compose.yml) 和 [`deploy/README.md`](deploy/README.md)。香港节点无需 ICP 备案、中国大陆可访问；大陆节点需先做 ICP 备案，但国内访问最快。Caddy 自动申请 HTTPS 证书并反向代理，域名就是你在阿里云买的域名。
+- **暂时不想买服务器**：用 **Render**（支持自定义域名，免费套餐会休眠），按仓库根目录 [`render.yaml`](render.yaml) 或 [unified/README.md](unified/README.md) 部署；但 Render 在境外，国内访问仍可能慢或不稳定，不适合作为“中国大陆稳定访问”的最终方案。
+- **继续用 Streamlit Community Cloud**：入口 `unified/app.py`；社区版不能绑定自定义域名，且位于境外，中国大陆访问不稳定。新应用务必在 Advanced settings 选择 **Python 3.11**：Cloud 默认的 Python 3.14 会让旧版 `streamlit==1.28.2` / `pandas==2.2.2` 退回源码编译并因 Pillow 缺少 zlib 失败，表现为部署极慢或 “taking longer than normal”。
+- **一定要用 Vercel**：Vercel 不能直接运行 Streamlit，且站点在境外。要走 Vercel 需把前端改为 Vue（[`frontend-vue/`](frontend-vue/) 已有半成品）、后端把 `api_server.py` 的 FastAPI 补齐并改成 Serverless 函数，同时接入外部数据库和对象存储；这是另一条改造路线，当前合并版不依赖它。
 
 ## 当前版本边界
 

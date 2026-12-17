@@ -1,0 +1,16 @@
+.git
+.gitignore
+.env
+.venv
+venv
+__pycache__
+*.pyc
+node_modules
+frontend
+frontend-vue
+data
+temp_files
+考勤系统操作教程
+unified/work
+unified/.streamlit
+.idea
